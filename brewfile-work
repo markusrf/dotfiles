@@ -1,7 +1,6 @@
 tap "hashicorp/tap"
 
 brew "azure-cli"
-brew "dive"
 brew "go"
 brew "helm"
 brew "postgresql@14"
@@ -11,4 +10,3 @@ brew "tfsec"
 
 cask "burp-suite"
 cask "docker-desktop"
-cask "pycharm"
