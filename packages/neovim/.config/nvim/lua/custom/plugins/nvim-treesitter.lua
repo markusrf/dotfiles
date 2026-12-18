@@ -143,7 +143,7 @@ return {
         return function()
           goto_fn(query, query_group)
           local mode = vim.api.nvim_get_mode().mode
-          if mode == "n" or mode == "v" or mode == "V" then
+          if mode == "n" or mode == "v" or mode == "V" or mode == "\22" then
             vim.cmd("normal! zz")
           end
         end
@@ -152,54 +152,56 @@ return {
       local move = require("nvim-treesitter-textobjects.move")
 
       -- move
-      vim.keymap.set(
-        { "n", "x", "o" },
-        "]]",
-        goto_with_center(move.goto_next_start, "@class.outer", "textobjects"),
-        { desc = "Next class start" }
-      )
-      vim.keymap.set(
-        { "n", "x", "o" },
-        "[[",
-        goto_with_center(move.goto_previous_start, "@class.outer", "textobjects"),
-        { desc = "Previous class start" }
-      )
-      vim.keymap.set(
-        { "n", "x", "o" },
-        "][",
-        goto_with_center(move.goto_next_end, "@class.outer", "textobjects"),
-        { desc = "Next class end" }
-      )
-      vim.keymap.set(
-        { "n", "x", "o" },
-        "[]",
-        goto_with_center(move.goto_previous_end, "@class.outer", "textobjects"),
-        { desc = "Previous class end" }
-      )
-      vim.keymap.set(
-        { "n", "x", "o" },
-        "]m",
-        goto_with_center(move.goto_next_start, "@function.outer", "textobjects"),
-        { desc = "Next function start" }
-      )
-      vim.keymap.set(
-        { "n", "x", "o" },
-        "[m",
-        goto_with_center(move.goto_previous_start, "@function.outer", "textobjects"),
-        { desc = "Previous function start" }
-      )
-      vim.keymap.set(
-        { "n", "x", "o" },
-        "]M",
-        goto_with_center(move.goto_next_end, "@function.outer", "textobjects"),
-        { desc = "Next function end" }
-      )
-      vim.keymap.set(
-        { "n", "x", "o" },
-        "[M",
-        goto_with_center(move.goto_previous_end, "@function.outer", "textobjects"),
-        { desc = "Previous function end" }
-      )
+      local move_keymaps = {
+        { "]]", move.goto_next_start, "@class.outer", "Next class start" },
+        { "[[", move.goto_previous_start, "@class.outer", "Previous class start" },
+        { "][", move.goto_next_end, "@class.outer", "Next class end" },
+        { "[]", move.goto_previous_end, "@class.outer", "Previous class end" },
+        { "]m", move.goto_next_start, "@function.outer", "Next function start" },
+        { "[m", move.goto_previous_start, "@function.outer", "Previous function start" },
+        { "]M", move.goto_next_end, "@function.outer", "Next function end" },
+        { "[M", move.goto_previous_end, "@function.outer", "Previous function end" },
+      }
+
+      local function set_move_keymaps(buf)
+        for _, m in ipairs(move_keymaps) do
+          vim.keymap.set(
+            { "n", "x", "o" },
+            m[1],
+            goto_with_center(m[2], m[3], "textobjects"),
+            { desc = m[4], buffer = buf }
+          )
+        end
+      end
+
+      set_move_keymaps()
+
+      -- Runtime ftplugins (python, etc.) define buffer-local versions of these
+      -- keys, which shadow the global mappings. Override them per buffer when
+      -- the language has textobjects queries.
+      local function override_ftplugin_keymaps(buf)
+        local lang = vim.treesitter.language.get_lang(vim.bo[buf].filetype)
+        if not lang then
+          return
+        end
+        local ok, query = pcall(vim.treesitter.query.get, lang, "textobjects")
+        if ok and query then
+          set_move_keymaps(buf)
+        end
+      end
+
+      vim.api.nvim_create_autocmd("FileType", {
+        group = vim.api.nvim_create_augroup("custom.treesitter-textobjects", { clear = true }),
+        callback = function(args)
+          override_ftplugin_keymaps(args.buf)
+        end,
+      })
+
+      for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_loaded(buf) then
+          override_ftplugin_keymaps(buf)
+        end
+      end
 
       -- select
       vim.keymap.set({ "x", "o" }, "af", function()
